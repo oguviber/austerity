@@ -15564,7 +15564,7 @@ end)()
         regrip = os.clock() + 0.6
     end
 
-    local Locks, Events = nil, nil
+    local Locks, Events, Sight = nil, nil, nil
     local picking, nextPick, nextCash = 0, 0, 0
     local PICK = {
         ["Printers"] = { Laptop = true },
@@ -15611,6 +15611,7 @@ end)()
     local function listen()
         Events = Storage:WaitForChild("Events", 10)
         Locks = load("Modules", "Lockpicks")
+        Sight = load("Modules", "ArrestSight")
         local fire = Storage:FindFirstChild("Guns")
         fire = fire and fire:FindFirstChild("Remotes")
         fire = fire and fire:FindFirstChild("Fire")
@@ -15677,6 +15678,81 @@ end)()
                 Events:FindFirstChild("Interact"):FireServer(main, "E")
             end
         end
+    end
+
+    local cuffing, nextCuff, cuffTries = nil, 0, setmetatable({}, { __mode = "k" })
+
+    local function wantedNow(player)
+        local stats = player:FindFirstChild("Stats")
+        local wanted = stats and stats:FindFirstChild("Wanted")
+        return (wanted ~= nil and wanted.Value == true) or player:GetAttribute("Fugitive") == true
+    end
+
+    local function cuffable(player, root, reach)
+        local character = player.Character
+        local body = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if player == Me or not body or not humanoid or humanoid.Health <= 0 or not wantedNow(player) then
+            return nil
+        end
+        local away = (body.Position - root.Position).Magnitude
+        if away > reach or not Sight.SightClear(Me.Character, character) then
+            return nil
+        end
+        return away
+    end
+
+    local function autoArrest(now)
+        if not Shared.active("AusArrest") or not Sight or not Events or not police() then
+            cuffing = nil
+            return
+        end
+        local character, humanoid, root = Shared.rig()
+        if not root then
+            cuffing = nil
+            return
+        end
+        local remote = Events:FindFirstChild("Arrest")
+        if cuffing then
+            if not cuffable(cuffing.player, root, 14) then
+                cuffing = nil
+            elseif now >= cuffing.done then
+                remote:FireServer(cuffing.player)
+                cuffTries[cuffing.player] = (cuffTries[cuffing.player] or 0) + 1
+                cuffing = nil
+                nextCuff = now + 0.6
+            end
+            return
+        end
+        if now < nextCuff then
+            return
+        end
+        local best, bestAway = nil, 10
+        for _, player in Players:GetPlayers() do
+            local away = cuffable(player, root, 10)
+            if away and away <= bestAway then
+                best, bestAway = player, away
+            end
+        end
+        if not best then
+            return
+        end
+        local cuffs = character:FindFirstChild("Handcuffs")
+        if not cuffs then
+            local bag = Me:FindFirstChildOfClass("Backpack")
+            cuffs = bag and bag:FindFirstChild("Handcuffs")
+            if cuffs and flag("AusCuffs", true) then
+                humanoid:EquipTool(cuffs)
+                nextCuff = now + 0.25
+            end
+            return
+        end
+        local wait = Sight.HoldFor(best) + 0.1
+        if flag("AusInstaArrest", true) and (cuffTries[best] or 0) % 2 == 0 then
+            wait = 0
+        end
+        remote:FireServer(best, "Begin")
+        cuffing = { player = best, done = now + wait }
     end
 
     local function aura()
@@ -15780,6 +15856,13 @@ end)()
     dropdown(pick, "Pick", "AusPickWhat", { "Printers", "Printers, safes, crates", "Everything" }, "Printers")
     pick:Label({ Name = "Hold a Paperclip near a lock." })
     pick:Label({ Name = "Doors and cars make you WANTED." })
+    local law = page:SubPage({ Name = "Police" })
+    local cuffs = law:Section({ Name = "Arrest", Side = 1 })
+    toggle(cuffs, "Arrest aura", "AusArrest", false):Keybind({ Name = "Arrest aura", Flag = "AusArrestKey" })
+    toggle(cuffs, "Insta arrest", "AusInstaArrest", true)
+    toggle(cuffs, "Equip handcuffs", "AusCuffs", true)
+    cuffs:Label({ Name = "Arrests wanted people within 10 studs." })
+    cuffs:Label({ Name = "You need to be on a police team." })
     local cash = work:Section({ Name = "Printers", Side = 2 })
     toggle(cash, "Auto cash out", "AusCash", false)
     slider(cash, "Only above", "AusCashMin", 50, 0, 3500)
@@ -15826,6 +15909,7 @@ end)()
                 nextPick = now + 0.3
                 autoPick(now)
             end
+            autoArrest(now)
             if now >= nextCash then
                 nextCash = now + 1.5
                 autoCash()
