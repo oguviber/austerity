@@ -2,7 +2,7 @@
 
 Vibecoded haxx for **Austerity** on Roblox. The aimbot, ESP and movement also work in other games.
 
-Made because I got tired of the false bans.
+Made because admin is a retard fuck
 
 ## Run it
 
@@ -52,5 +52,5 @@ Press **Right Shift** to open the menu. The Austerity tab only shows up in Auste
 
 ## Credits
 
-- Script: [oguviber](https://github.com/oguviber)
+- Script: [oguviber](https://github.com/oguviber) | CLAUDE 100%
 - Menu library: `@joestar._3`
